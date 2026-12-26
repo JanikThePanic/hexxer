@@ -2,6 +2,7 @@
 'use strict';
 const $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s));
 const icons={
+ collision:'M12 3 2 21h20ZM12 9v5m0 3v.1',
  reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2.2c-1.2.9-2 1-2 2.8M12 17v.2',
  box:'M12 2 3 7v10l9 5 9-5V7ZM3 7l9 5 9-5M12 12v10',
@@ -141,6 +142,10 @@ function tab(name){
   $('.legend').hidden=name!=='timeline';$('#angleHint').hidden=name!=='joints';change()
 }
 all('[data-panel]').forEach(b=>b.onclick=()=>tab(b.dataset.panel));
+const inspector=createCollisionUI({
+  s,change,pause:()=>run(false),choose:i=>{selected=i;change()},
+  inspect:(name,p)=>{run(false);walking=name;setGait(name);advance(p-phase)}
+});
 function activeCamera(k){all('[data-view]').forEach(b=>{const on=b.dataset.view===k;b.classList.toggle('active',on);b.setAttribute('aria-pressed',on)});change()}
 function setView(k){
   const [yaw,pitch]={Orbit:[16,34],Side:[90,0],Top:[0,90],Front:[180,0]}[k];
@@ -190,6 +195,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault()
 });
 $('#reset').onclick=()=>{
+  inspector.reset();
   Object.assign(s,defaults);Object.assign(layers,initialLayers);walking=s.gait;sync.forEach(fn=>fn());
   travel={x:0,y:0,a:0};phase=.16;selected=null;$('#speed').value='1';setGait(walking);run(true);setView('Orbit');tab('timeline');
   all('details').forEach(d=>d.open=false);$('aside').scrollTop=0
@@ -231,22 +237,32 @@ function readout(f){
   mode.hidden=original&&layers.cad;
   mode.textContent=!view.hasCAD?'Schematic · CAD unavailable':!original?'Schematic · edited geometry':'Schematic';
   const bad=f.legs.filter(l=>!l.ok);
-  let warning=bad.length?'Out of reach · '+bad.map(l=>names[l.i]).join(', '):f.margin===null||f.margin<0?'Center outside support area':clear<0?'Bracket below ground':'';
+  let warning=f.manual?'Joint test · ground ignored':bad.length?'Out of reach · '+bad.map(l=>names[l.i]).join(', '):f.margin===null||f.margin<0?'Center outside support area':clear<0?'Bracket below ground':'';
+  if(f.hits.length)warning='';
   $('#warning').hidden=!warning;$('#warning').textContent=warning;
-  $('#metrics').innerHTML=metrics(f,clear,original).map(([k,v])=>'<div class="metric"><span>'+k+'</span><b>'+v+'</b></div>').join('');
+  const values=f.manual?[['Joint test','In air'],['Bracket clearance',clear.toFixed(2)+' mm']]:metrics(f,clear,original);
+  values.push(['Colliding pairs',original?f.hits.length:'CAD required']);
+  $('#metrics').innerHTML=values.map(([k,v])=>'<div class="metric"><span>'+k+'</span><b>'+v+'</b></div>').join('');
+  $('#save').disabled=!!f.manual;
   scrub.setAttribute('aria-valuenow',Math.round(phase*100));
   f.legs.forEach((l,i)=>{
-    const j=jointRows[i];j.classList.toggle('selected',selected===i);j.classList.toggle('bad',!l.ok);
-    const a=[...l.angles.map(v=>v.toFixed(1)+'°'),(Math.abs(l.tip[2])<1e-6?0:l.tip[2]).toFixed(1)+' mm',!l.ok?'Limit':l.stance?'Stance':'Swing'];
+    const collision=f.hits.some(h=>h.a.leg===l||h.b.leg===l);
+    const j=jointRows[i];j.classList.toggle('selected',selected===i);j.classList.toggle('bad',!l.ok||collision);
+    const a=[...l.angles.map(v=>v.toFixed(1)+'°'),(Math.abs(l.tip[2])<1e-6?0:l.tip[2]).toFixed(1)+' mm',collision?'Collision':!l.ok?'Limit':l.stance?'Stance':'Swing'];
     a.forEach((v,k)=>j.children[k+1].textContent=v)
   })
 }
 $('#save').onclick=()=>{
-  const lines=['gait,phase,time_s,leg,scheduled_contact,reachable,coxa_deg,femur_deg,knee_from_flat_deg,tip_x_mm,tip_y_mm,tip_z_mm,reach_reserve_mm,static_margin_mm,cad_bracket_clearance_mm,'+Object.keys(s).slice(1).join(',')];
+  const lines=['gait,phase,time_s,leg,scheduled_contact,reachable,coxa_deg,femur_deg,knee_from_flat_deg,tip_x_mm,tip_y_mm,tip_z_mm,reach_reserve_mm,static_margin_mm,cad_bracket_clearance_mm,collision_pairs,'+Object.keys(s).slice(1).join(',')];
   for(let t=0;t<120;t++){
     const f=frame(s,t/120);
     const clearance=HexCAD.available&&HexCAD.matches(s)?HexCAD.clearance(f):null;
-    for(const l of f.legs)lines.push([s.gait,t/120,t/120/s.hz,names[l.i],l.stance,l.ok,...l.angles,...l.tip,l.slack,f.margin,clearance,...Object.values(s).slice(1)].map(x=>typeof x==='number'?+x.toFixed(5):x).join(','))
+    const hits=clearance===null?null:HexCollision.pairs(HexCAD.transforms(s,f));
+    for(const l of f.legs){
+      const pairs=hits===null?'unchecked':hits.filter(h=>h.a.leg===l||h.b.leg===l)
+        .map(h=>HexCollision.id(h.a)+'/'+HexCollision.id(h.b)).join('|')||'none';
+      lines.push([s.gait,t/120,t/120/s.hz,names[l.i],l.stance,l.ok,...l.angles,...l.tip,l.slack,f.margin,clearance,pairs,...Object.values(s).slice(1)].map(x=>typeof x==='number'?+x.toFixed(5):x).join(','))
+    }
   }
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.download='hexxer-'+s.gait.toLowerCase()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
@@ -256,7 +272,7 @@ function tick(now){
   const refresh=dirty;
   if(playing&&s.gait!=='Stand'&&!$('#guide').open)advance(dt*s.hz*+$('#speed').value);
   if(dirty){
-    const f=frame(s,phase);view.draw(s,f,travel,selected);
+    const f=inspector.update(frame(s,phase),phase,playing,selected);view.draw(s,f,travel,selected);
     $('#cursor').style.left=phase*100+'%';
     if(!$('#analysis').hidden){analyze();$('#marker').style.left=phase*100+'%'}
     f.legs.forEach((l,i)=>{rows[i].classList.toggle('contact',l.stance);rows[i].classList.toggle('selected',selected===i)});

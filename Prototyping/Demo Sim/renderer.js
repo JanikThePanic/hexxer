@@ -67,7 +67,7 @@ function createView(root){
     if(ptr+arr.length*27>verts.length){const v=new Float32Array(verts.length*2);v.set(verts);verts=v}
     for(let i=2;i<arr.length;i++){vertex(arr[0],c,n);vertex(arr[i-1],c,n);vertex(arr[i],c,n)}
   }
-  function submit(parts,selected){
+  function submit(parts,selected,conflicts){
     if(!gl){
       fallback.clearRect(0,0,width,height);fallback.lineWidth=.6;
       faces.sort((a,b)=>a.z-b.z);
@@ -83,7 +83,8 @@ function createView(root){
         const part=buffers[name];
         bindAttributes(part.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i);
         gl.uniformMatrix3fv(loc.basis,false,b.flat());gl.uniform3fv(loc.origin,o);
-        if(leg&&!leg.ok)gl.uniform4f(loc.tint,...C.red,.62);
+        if(conflicts.has(HexCollision.id({name,leg})))gl.uniform4f(loc.tint,1,.12,.06,.82);
+        else if(leg&&!leg.ok)gl.uniform4f(loc.tint,...C.red,.62);
         else gl.uniform4f(loc.tint,...C.purple,leg&&leg.i===selected?.30:0);
         gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0);
       }
@@ -253,10 +254,11 @@ function createView(root){
       floor.lineWidth=1.55;floor.setLineDash([6,4]);poly(floor,f.hull.map(proj),'#8063ef19','#7862eaca');floor.setLineDash([]);
     }
     for(const l of f.legs){
-      if(layers.trails){
+      if(layers.trails&&!f.manual){
         const trace=[];for(let j=0;j<=64;j++)trace.push(proj(target(s,l.i,j/64).foot));
         floor.lineWidth=2;poly(floor,trace,null,'#785ae9ba');
       }
+      if(f.manual)continue;
       const sw=l.stance?'#7054e5':'#ea9442',c=l.ok?sw:'#e34e3d';
       ellipse(floor,plane(l.foot),13,c+'1c',c,1.6);
       ellipse(floor,plane(l.foot),4,c);
@@ -283,7 +285,7 @@ function createView(root){
         }
         if(x>width-76&&y>height-178&&width<=560){x=px-32;y=py+23}
         for(let j=0;j<6 && labels.some(([u,w])=>Math.abs(u-x)<42&&Math.abs(w-y)<24);j++)y+=25;
-        const c=(!l.ok?'#da4938':l.stance?'#7055de':'#db7928');
+        const c=(!l.ok||f.hits.some(h=>h.a.leg===l||h.b.leg===l)?'#da4938':l.stance?'#7055de':'#db7928');
         labels.push([x,y,l.i,px,py]);
         ink.beginPath();ink.roundRect(x-19,y-11,38,22,7);
         ink.fillStyle=selected===l.i?'#6448df':'#ffffffef';ink.fill();
@@ -292,6 +294,12 @@ function createView(root){
         ink.font='600 11px "Segoe UI", sans-serif';ink.textBaseline='middle';ink.textAlign='center';
         ink.fillStyle=selected===l.i?'white':'#343743';ink.fillText(Hex.names[l.i],x+4,y+.3);
       }
+    }
+    for(const {point} of f.hits){
+      const pos=proj(point);
+      ink.beginPath();ink.arc(...pos,8,0,tau);ink.lineWidth=5;ink.strokeStyle='white';ink.stroke();
+      ink.lineWidth=2.5;ink.strokeStyle='#df2f25';ink.stroke();
+      ink.beginPath();ink.arc(...pos,3,0,tau);ink.fillStyle='#df2f25';ink.fill();
     }
     if(width>=530){
       const o=[55,height-51];ink.lineWidth=1.75;
@@ -320,7 +328,7 @@ function createView(root){
     const parts=layers.cad&&hasCAD&&HexCAD.matches(s)?HexCAD.transforms(s,f):null;
     background(s,f,travel);
     if(!parts)robot(s,f,selected);
-    submit(parts,selected);annotations(f,selected);
+    submit(parts,selected,f.conflicts);annotations(f,selected);
   }
   function hit(x,y){return labels.find(([a,b,i,c,d])=>Math.abs(a-x)<22&&Math.abs(b-y)<14||hypot(c-x,d-y)<14)?.[2]}
   return {camera,layers,draw,hit,hasCAD};

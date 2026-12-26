@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hexxer • Gait simulator</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="collision.css">
 </head>
 <body>
 <header>
@@ -29,6 +30,7 @@
       </div>
       <div id="warning" role="status" hidden></div>
       <div id="displayMode" hidden></div>
+      <button id="impact" hidden title="Pause and inspect intersecting parts"></button>
       <div id="zoom" class="group">
         <button id="zoomIn" title="Zoom in" aria-label="Zoom in"><i data-i="plus"></i></button>
         <button id="zoomOut" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button>
@@ -49,6 +51,7 @@
         <button class="active" data-panel="timeline"><i data-i="timeline"></i>Gait cycle</button>
         <button data-panel="joints"><i data-i="angles"></i>Joint angles</button>
         <button data-panel="analysis"><i data-i="pulse"></i>Analysis</button>
+        <button data-panel="collisions"><i data-i="collision"></i>Collisions<span id="hitCount" hidden></span></button>
         <div class="legend"><span>Stance</span><span>Swing</span></div>
         <span id="angleHint" hidden>Angles from CAD reference</span>
       </div>
@@ -69,6 +72,24 @@
           <span id="graphMax"></span><span id="graphMin"></span>
         </div>
         <div id="chartFooter"><span>0%</span><span>Gait cycle · 120 samples</span><span>100%</span></div>
+      </div>
+      <div id="collisions" hidden>
+        <div id="noCheck" hidden>Collision checks need the original CAD dimensions. <button id="restoreCheck">Restore dimensions</button></div>
+        <div id="checks">
+          <div class="checkHead">
+            <button id="compare" aria-pressed="true">Gait scan</button>
+            <button id="sweep" aria-pressed="false">Joint limits</button>
+            <label id="stopOption"><input id="stopOnHit" type="checkbox">Pause on hit</label>
+            <div id="scanKey"><span>Collision</span><span>Unreachable</span></div>
+            <div id="sweepTools" hidden>
+              <select id="legPick" aria-label="Leg to test"></select>
+              <button id="backPose">Restore pose</button>
+            </div>
+          </div>
+          <div id="scanRows"></div>
+          <div id="limitRows" hidden></div>
+          <div id="checkNote"></div>
+        </div>
       </div>
     </section>
   </div>
@@ -99,8 +120,12 @@
   <p>L1 and R1 are front legs. X points right, Y forward and Z up. Hip height is measured at the center of the femur axis plane. Positive pitch raises the front and positive roll lowers the right side.</p>
   <p>Coxa yaw is counterclockwise from radial. Femur pitch is positive up. Knee flexion is positive down from the flat CAD pose, accounting for the foot offset. Bracket clearance uses the lowest coxa connector vertex at the current pose for the original geometry. The static margin assumes a centered mass projected onto level ground.</p>
   <p>Analysis samples one cycle. Select a minimum to pause there. Reach reserve measures distance to the nearer limit of the femur and tibia workspace. Negative values mean an unreachable target or a center outside the support polygon. Gaps in the margin trace indicate fewer than three supporting contacts.</p>
+  <h3>Check for collisions</h3>
+  <p>Collisions compares the four gaits with your current settings at 120 phases each. Select a strip to inspect a phase or click its result for the first collision. Red rings mark example surface crossings. Amber marks unreachable targets. Checks use the drawn, reach-clamped pose.</p>
+  <p>Joint limits pauses the cycle. Select a leg and move a slider, or click a boundary to see the first intersection in that direction. Each sweep starts at the paused pose, holds all other joints fixed and ignores the ground. Only one joint changes at a time. The search steps by 1° and refines the first detected crossing. The range at right shows that leg’s angles over the selected gait, including any reach-clamped poses. Pause on hit stops at the first rendered frame of a new collision. The gait scan also checks phases between displayed frames.</p>
+  <p>These estimates use the saved CAD surfaces, including simplified servo cases. They exclude fixed mounting fits, fasteners, horns, wiring and servo travel. Touching faces, fully contained solids and brief collisions between samples can be missed. The 180° servos need measured stops and horn indexing before these angles can guide hardware.</p>
   <p>The CAD layer uses lightweight copies of the five STL files with fixed servo cases and rotating output horns. Contact is modeled at the measured tip. Unreachable targets turn red and the leg stops at its reach limit. Actual stops, servo zeros, torque, collisions, friction and stability in motion need separate checks. These angles are not calibrated motor commands.</p>
 </dialog>
 <script src="kinematics.js"></script><script src="cad-meshes.js"></script><script src="cad.js"></script>
-<script src="renderer.js"></script><script src="app.js"></script>
+<script src="collision.js"></script><script src="renderer.js"></script><script src="collision-ui.js"></script><script src="app.js"></script>
 </body></html>

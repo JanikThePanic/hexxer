@@ -11,13 +11,20 @@ const near=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
 const same=(a,b,tol)=>near(Math.hypot(...H.sub(a,b)),0,tol);
 const world=(part,p)=>H.add(part.o,H.rot(part.b,p));
 
-test('offline mesh data matches all five original binary STLs',()=>{
+test('offline mesh data matches all five original binary STLs',t=>{
   assert.equal(Object.keys(data.sources).length,5);
+  if(!fs.existsSync(path.join(__dirname,'assets'))){
+    return t.skip('This checkout contains the offline mesh cache only. Original STLs are needed for the source hash comparison.');
+  }
   for(const [name,hash] of Object.entries(data.sources)){
     const b=fs.readFileSync(path.join(__dirname,'assets',name+'.STL'));
     assert.equal(createHash('sha256').update(b).digest('hex'),hash);
     assert.equal(b.length,b.readUInt32LE(80)*50+84);
   }
+});
+
+test('offline CAD cache has complete indexed meshes for all five part types',()=>{
+  assert.deepEqual(Object.keys(C.meshes()).sort(),['beam','motor','plate','shin','yoke']);
   for(const shells of Object.values(C.meshes())){
     const m=C.pack(shells);
     assert.ok(m.vertices.every(Number.isFinite));

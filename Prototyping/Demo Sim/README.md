@@ -10,6 +10,8 @@ Open **index.html** directly in a recent Edge, Chrome or Firefox browser. Keep t
 4. Try a 60 mm step with a 30 mm lift. Open **Analysis** and click either minimum to jump to that sample. Increase the foot radius until the reach reserve crosses zero. A red marker shows an unreachable target.
 5. Set step length to zero and turn per stance to 10° for rotation in place. Combine a nonzero step with turning to walk an arc.
 6. Scroll down the controls to edit geometry or open **Live diagnostics** to export a CSV. Each export has 120 samples × 6 legs, including the settings used.
+7. Open **Collisions → Gait scan**. Starting from Reset all, change hip height to 100 mm and step height to 60 mm. Click the tripod hit count to pause at the first detected knee interference. Select any position on another strip to inspect that gait.
+8. Press **S** to stand, then choose **Collisions → Joint limits**. Select a leg. Click either limit to view the first detected intersection, or drag the slider to explore that joint. **Restore pose** leaves the gait settings intact.
 
 Drag to orbit, Shift-drag or right-drag to pan, scroll or pinch to zoom, and use the fit button to recenter. Click a purple value to enter a number. Double-click a slider to restore its default. Reset all restores the initial tripod setup.
 
@@ -39,7 +41,15 @@ The five millimetre STL exports have independent origins. The build uses the pla
 
 At the original dimensions, **Live diagnostics** and the CSV column `cad_bracket_clearance_mm` report the minimum height among vertices of the six coxa connectors. On a level body this is hip height minus 27.25 mm. This measures only the connectors. Edited geometry uses a 21 mm schematic drop and leaves that CSV column empty.
 
-This model does not resolve part collisions, ground compliance, mass distribution, inertia, traction, torque, electrical limits or hardware stops. Do not send exported angles directly to motors.
+## Collision checks and joint limits
+
+The viewport highlights intersecting CAD groups in red with a ring at one example crossing per pair. Click the banner to pause and cycle through the pair names. **Pause on hit** stops playback on the first rendered frame with a new pair. The four scan strips each sample 120 phases, independent of playback speed. Each red tick counts a phase with at least one intersection. Amber means at least one target is unreachable. The drawn, clamped pose is checked in that case. The CSV lists affected groups per leg in `collision_pairs`. Edited link dimensions disable checks and export `unchecked`.
+
+**Joint limits** starts from the paused pose. Each row varies one joint in isolation, sweeping either direction in 1° steps for up to one turn. The first crossing is refined by bisection. Each button is the first detected interfering angle, not a recommended endpoint. “At hit” means the starting pose already intersects across the moving and fixed groups. The range at right is the selected leg's sampled motion for that gait, independent of a manual preview.
+
+The search uses cached triangle surfaces of the plate, connectors, femur bridges, simplified servo cases and tibias. Local bounding volume trees reject disjoint regions before triangle tests. Fixed assembly fits, steel hardware, horns, cabling, motor travel and the ground are excluded. No clearance or tolerance buffer is applied. The test requires proper surface crossings and can miss tangent, coplanar, fully contained or very brief interferences. An intersection is highlighted without applying contact forces or blocking the motion.
+
+These geometric limits change with pose. A nominal 180° servo cannot necessarily reach both bounds. Establish servo indexing, measured travel and mechanical clearance separately. The simulator does not resolve ground compliance, mass distribution, inertia, traction, torque or electrical limits. Do not send exported angles directly to motors.
 
 ## Files
 
@@ -48,4 +58,5 @@ This model does not resolve part collisions, ground compliance, mass distributio
 - **app.js** synchronizes controls, charts and export.
 - **cad.js** places the rigid parts and prepares indexed meshes for the GPU.
 - **cad-meshes.js** is a generated offline cache. **build-cad.js** reads the original binary files in **assets/** and rebuilds it with `node build-cad.js`. Servo detail is simplified and concealed thread sections are omitted. Shell boundaries and pivot coordinates are specific to this export. Recheck them before rebuilding from other revisions.
-- Run `node --test kinematics.test.js cad.test.js` for the geometry and motion checks. Node is only needed for testing or rebuilding.
+- **collision.js** checks mesh crossings and sweeps joints. **collision-ui.js** manages pose previews and gait comparisons.
+- Run `node --test kinematics.test.js cad.test.js collision.test.js` for the geometry and motion checks. The source hash comparison needs the original **assets/** folder. All runtime features use the offline cache. Node is only needed for testing or rebuilding.
