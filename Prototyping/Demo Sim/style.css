@@ -58,6 +58,9 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
 #zoom{position:absolute;right:22px;bottom:21px;flex-direction:column;padding:3px}
 #zoom button{width:31px;height:32px;padding:0}#zoom #fit{border-top:1px solid var(--line);border-radius:0}
 #warning{position:absolute;top:73px;left:50%;transform:translateX(-50%);background:#fff0ec;border-radius:7px;color:#a43e23;font-size:13px;padding:6px 12px;white-space:nowrap;pointer-events:none}
+#displayMode{position:absolute;left:22px;top:68px;font-size:11px;font-weight:550;padding:5px 8px;background:#ffffffdf;border-radius:5px;color:#595572;pointer-events:none}
+#cadDimensions{margin-top:12px}
+@media(max-width:800px){#displayMode{top:55px;left:12px}#warning{top:85px}}
 #transport{position:absolute;left:50%;transform:translateX(-50%);bottom:21px;height:54px;border-radius:14px;background:#222532;color:white;padding:0 12px;gap:7px;box-shadow:0 4px 14px #2124382e}
 #transport button{width:32px;height:34px;border-radius:8px}#transport button:hover,#stand[aria-pressed=true]{background:#454959}
 #transport #play{background:#7962f4;width:36px;height:36px;border-radius:50%}#transport #play:hover{background:#927bff}

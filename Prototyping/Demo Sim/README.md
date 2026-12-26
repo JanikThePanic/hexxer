@@ -29,13 +29,23 @@ Step length and clockwise turn specify the body transform over one stance. Direc
 | Tetrapod | 2/3 | 4, paired |
 | Stand | 1 | 6 |
 
-Reach reserve is the smaller distance to full folding or extension of the femur and tibia. Unreachable targets are clamped for drawing and excluded from support. Static margin is the minimum signed distance from the body center projection to the edges of the reachable contact hull. Bracket clearance uses an estimated 21 mm drop. These are level-ground kinematic checks using point feet. The 120-sample scan can miss extrema between samples.
+Reach reserve is the smaller distance to full folding or extension of the femur and tibia. Unreachable targets are clamped for drawing and excluded from support. Static margin is the minimum signed distance from the body center projection to the edges of the reachable contact hull. These are level-ground kinematic checks using point feet. The 120-sample scan can miss extrema between samples.
 
-The meshes approximate the CAD appearance. This model does not resolve part collisions, ground compliance, mass distribution, inertia, traction, torque, electrical limits or hardware stops. Do not send exported angles directly to motors.
+## Using the CAD model
+
+WebGL displays the supplied meshes by default. Switch **Layers → CAD meshes** off for a simpler view. Changing link geometry or using a browser without WebGL selects the schematic. **Geometry → Restore CAD dimensions** returns to the production dimensions without changing gait or posture.
+
+The five millimetre STL exports have independent origins. The build uses the plate center, shaft axes, horn recesses and mounting faces to place them. Each coxa servo case stays on the plate as its output horn and connector yaw. Both pitch servo cases ride the femur. Their output hardware follows the adjoining bracket or tibia. Colors are illustrative. The measured knee-to-foot contact point remains the IK target.
+
+At the original dimensions, **Live diagnostics** and the CSV column `cad_bracket_clearance_mm` report the minimum height among vertices of the six coxa connectors. On a level body this is hip height minus 27.25 mm. This measures only the connectors. Edited geometry uses a 21 mm schematic drop and leaves that CSV column empty.
+
+This model does not resolve part collisions, ground compliance, mass distribution, inertia, traction, torque, electrical limits or hardware stops. Do not send exported angles directly to motors.
 
 ## Files
 
 - **kinematics.js** contains the geometry, trajectories, IK and support calculations.
 - **renderer.js** draws the model with WebGL or a Canvas fallback.
 - **app.js** synchronizes controls, charts and export.
-- **kinematics.test.js** runs with `node --test kinematics.test.js` using Node's built-in test runner. Node is only needed for these tests.
+- **cad.js** places the rigid parts and prepares indexed meshes for the GPU.
+- **cad-meshes.js** is a generated offline cache. **build-cad.js** reads the original binary files in **assets/** and rebuilds it with `node build-cad.js`. Servo detail is simplified and concealed thread sections are omitted. Shell boundaries and pivot coordinates are specific to this export. Recheck them before rebuilding from other revisions.
+- Run `node --test kinematics.test.js cad.test.js` for the geometry and motion checks. Node is only needed for testing or rebuilding.

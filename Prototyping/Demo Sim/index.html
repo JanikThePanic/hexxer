@@ -28,6 +28,7 @@
         <div id="layerList" hidden></div>
       </div>
       <div id="warning" role="status" hidden></div>
+      <div id="displayMode" hidden></div>
       <div id="zoom" class="group">
         <button id="zoomIn" title="Zoom in" aria-label="Zoom in"><i data-i="plus"></i></button>
         <button id="zoomOut" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button>
@@ -78,7 +79,8 @@
     <section class="block" id="motion"><h2><i data-i="motion"></i>Movement</h2></section>
     <section class="block" id="stance"><h2><i data-i="stance"></i>Body stance</h2></section>
     <details class="block"><summary><i data-i="shape"></i>Geometry<i data-i="down"></i></summary>
-      <div id="geometry"></div><p>Link lengths run between joint axes. The effective tibia ends at the foot tip.</p>
+      <div id="geometry"></div><p>Editing these dimensions switches to the adjustable schematic. Restore the original dimensions to use the STL parts again.</p>
+      <button id="cadDimensions" class="button">Restore CAD dimensions</button>
     </details>
     <details class="block"><summary><i data-i="pulse"></i>Live diagnostics<i data-i="down"></i></summary>
       <div id="metrics"></div><button class="button" id="save"><i data-i="download"></i>Export cycle CSV</button>
@@ -95,9 +97,10 @@
   <p>Tripod alternates groups of three. Wave lifts one foot at a time. Ripple staggers six lifts with two feet swinging, while tetrapod swings synchronized opposite pairs.</p>
   <h3>Read the measurements</h3>
   <p>L1 and R1 are front legs. X points right, Y forward and Z up. Hip height is measured at the center of the femur axis plane. Positive pitch raises the front and positive roll lowers the right side.</p>
-  <p>Coxa yaw is counterclockwise from radial. Femur pitch is positive up. Knee flexion is positive down from the flat CAD pose, accounting for the foot offset. The estimated bracket clearance uses a 21 mm drop below the hip plane. The static margin assumes a centered mass projected onto level ground.</p>
+  <p>Coxa yaw is counterclockwise from radial. Femur pitch is positive up. Knee flexion is positive down from the flat CAD pose, accounting for the foot offset. Bracket clearance uses the lowest coxa connector vertex at the current pose for the original geometry. The static margin assumes a centered mass projected onto level ground.</p>
   <p>Analysis samples one cycle. Select a minimum to pause there. Reach reserve measures distance to the nearer limit of the femur and tibia workspace. Negative values mean an unreachable target or a center outside the support polygon. Gaps in the margin trace indicate fewer than three supporting contacts.</p>
-  <p>This is a kinematic model with schematic housings and tip contact. Unreachable targets turn red and the leg stops at its reach limit. Actual stops, servo zeros, torque, collisions, friction and stability in motion need separate checks. These angles are not calibrated motor commands.</p>
+  <p>The CAD layer uses lightweight copies of the five STL files with fixed servo cases and rotating output horns. Contact is modeled at the measured tip. Unreachable targets turn red and the leg stops at its reach limit. Actual stops, servo zeros, torque, collisions, friction and stability in motion need separate checks. These angles are not calibrated motor commands.</p>
 </dialog>
-<script src="kinematics.js"></script><script src="renderer.js"></script><script src="app.js"></script>
+<script src="kinematics.js"></script><script src="cad-meshes.js"></script><script src="cad.js"></script>
+<script src="renderer.js"></script><script src="app.js"></script>
 </body></html>

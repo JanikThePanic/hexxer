@@ -9,7 +9,13 @@ function createView(root){
   const camera={yaw:16,pitch:34,zoom:1,x:0,y:0}, layers={grid:true,labels:true,support:true,trails:false,skeleton:false};
   let width,height,dpr,scale,eye,right,up,centerX,centerY,labels=[],verts=new Float32Array(1200000),ptr=0;
   const C={silver:[.77,.79,.83],white:[.91,.92,.96],edge:[.51,.55,.62],metal:[.36,.39,.46],black:[.115,.13,.17],servo:[.175,.19,.23],dark:[.07,.075,.11],purple:[.43,.32,.95],violet:[.3,.21,.7],red:[.95,.23,.15]};
-  let program,buffer,loc={};
+  const hasCAD=!!gl&&HexCAD.available;
+  layers.cad=hasCAD;
+  let program,buffer,loc={},attrib=[],buffers={};
+  function bindAttributes(buf){
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    attrib.forEach((id,i)=>gl.vertexAttribPointer(id,3,gl.FLOAT,false,36,12*i));
+  }
   function setup(){
     program=gl.createProgram();
     function shader(type,source){
@@ -17,21 +23,32 @@ function createView(root){
       if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
       gl.attachShader(program,sh);
     }
-    shader(gl.VERTEX_SHADER,`attribute vec3 p,c,n;uniform vec3 side,up,eye;uniform vec4 view;
+    shader(gl.VERTEX_SHADER,`attribute vec3 p,c,n;uniform vec3 side,up,eye,origin;uniform vec4 view;
+      uniform mat3 basis;uniform vec4 tint;
       varying vec3 color;
       void main(){
-        gl_Position=vec4(dot(side,p)*view.x+view.z,dot(up,p)*view.y+view.w,-dot(eye,p)*0.001,1.);
+        vec3 point=basis*p+origin;
+        vec3 normal=normalize(basis*n);
+        gl_Position=vec4(dot(side,point)*view.x+view.z,dot(up,point)*view.y+view.w,-dot(eye,point)*0.001,1.);
         vec3 light=normalize(vec3(-0.42,-0.36,0.85));
-        float d=dot(n,light);
-        float spec=pow(max(0.,dot(n,normalize(light+eye))),24.);
-        float rim=pow(1.-abs(dot(n,eye)),3.);
-        color=c*(.65+.16*n.z+.24*max(0.,d)+.08*max(0.,dot(n,eye)))+vec3(.12*spec+.06*rim);
+        float d=dot(normal,light);
+        float spec=pow(max(0.,dot(normal,normalize(light+eye))),24.);
+        float rim=pow(max(0.,1.-abs(dot(normal,eye))),3.);
+        color=mix(c,tint.rgb,tint.a)*(.61+.16*normal.z+.26*max(0.,d)+.08*max(0.,dot(normal,eye)))+vec3(.15*spec+.055*rim);
       }`);
     shader(gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 color;void main(){gl_FragColor=vec4(color,1.);}`);
     gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    ['p','c','n'].forEach((k,i)=>{const id=gl.getAttribLocation(program,k);gl.enableVertexAttribArray(id);gl.vertexAttribPointer(id,3,gl.FLOAT,false,36,12*i)});
-    for(const k of ['side','up','eye','view'])loc[k]=gl.getUniformLocation(program,k);
+    attrib=['p','c','n'].map(k=>gl.getAttribLocation(program,k));
+    attrib.forEach(id=>gl.enableVertexAttribArray(id));
+    for(const k of ['side','up','eye','view','origin','basis','tint'])loc[k]=gl.getUniformLocation(program,k);
+    if(hasCAD)for(const [key,shells] of Object.entries(HexCAD.meshes())){
+      const {vertices,indices}=HexCAD.pack(shells);
+      const v=gl.createBuffer(),i=gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER,v);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+      buffers[key]={v,i,count:indices.length};
+    }
     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   }
   if(gl)setup();
@@ -50,7 +67,7 @@ function createView(root){
     if(ptr+arr.length*27>verts.length){const v=new Float32Array(verts.length*2);v.set(verts);verts=v}
     for(let i=2;i<arr.length;i++){vertex(arr[0],c,n);vertex(arr[i-1],c,n);vertex(arr[i],c,n)}
   }
-  function submit(){
+  function submit(parts,selected){
     if(!gl){
       fallback.clearRect(0,0,width,height);fallback.lineWidth=.6;
       faces.sort((a,b)=>a.z-b.z);
@@ -60,6 +77,21 @@ function createView(root){
     gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.uniform3fv(loc.side,right);gl.uniform3fv(loc.up,up);gl.uniform3fv(loc.eye,eye);
     gl.uniform4f(loc.view,2*scale/width,2*scale/height,centerX*2/width-1,1-centerY*2/height);
+    if(parts){
+      gl.enable(gl.CULL_FACE);
+      for(const {name,o,b,leg} of parts){
+        const part=buffers[name];
+        bindAttributes(part.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.i);
+        gl.uniformMatrix3fv(loc.basis,false,b.flat());gl.uniform3fv(loc.origin,o);
+        if(leg&&!leg.ok)gl.uniform4f(loc.tint,...C.red,.62);
+        else gl.uniform4f(loc.tint,...C.purple,leg&&leg.i===selected?.30:0);
+        gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0);
+      }
+      gl.disable(gl.CULL_FACE);return;
+    }
+    bindAttributes(buffer);
+    gl.uniformMatrix3fv(loc.basis,false,[1,0,0,0,1,0,0,0,1]);
+    gl.uniform3f(loc.origin,0,0,0);gl.uniform4f(loc.tint,0,0,0,0);
     gl.bufferData(gl.ARRAY_BUFFER,verts.subarray(0,ptr),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,ptr/9);
     ptr=0;
   }
@@ -285,8 +317,11 @@ function createView(root){
     const spanY=fitR*2*sin(p)+(s.height+38)*cos(p);
     scale=camera.zoom*Math.max(.18,Math.min((width-105)/(fitR*2),(height-(p>1.1?166:143))/spanY));
     centerX=width*.5+camera.x;centerY=height*.49+camera.y+scale*(s.height*.54)*cos(p);
-    background(s,f,travel);robot(s,f,selected);submit();annotations(f,selected);
+    const parts=layers.cad&&hasCAD&&HexCAD.matches(s)?HexCAD.transforms(s,f):null;
+    background(s,f,travel);
+    if(!parts)robot(s,f,selected);
+    submit(parts,selected);annotations(f,selected);
   }
   function hit(x,y){return labels.find(([a,b,i,c,d])=>Math.abs(a-x)<22&&Math.abs(b-y)<14||hypot(c-x,d-y)<14)?.[2]}
-  return {camera,layers,draw,hit};
+  return {camera,layers,draw,hit,hasCAD};
 }

@@ -75,10 +75,15 @@ fields.forEach(([section,key,name,min,max,step,unit])=>{
   cell.ondblclick=e=>{if(e.target===r){s[key]=defaults[key];update()}};
   sync.push(update);update();
 });
-const layerNames={grid:'Ground grid',labels:'Leg labels',support:'Support polygon',trails:'Foot paths',skeleton:'Joint skeleton'};
+$('#cadDimensions').onclick=()=>{
+  for(const [section,key] of fields)if(section==='geometry')s[key]=defaults[key];
+  layers.cad=view.hasCAD;sync.forEach(fn=>fn());change();
+};
+const layerNames={grid:'Ground grid',labels:'Leg labels',support:'Support polygon',trails:'Foot paths',skeleton:'Joint skeleton',cad:'CAD meshes'};
 for(const k in layers){
   const l=document.createElement('label');l.innerHTML='<input type="checkbox">'+layerNames[k];
   const box=l.firstChild;box.checked=layers[k];box.onchange=()=>{layers[k]=box.checked;change()};sync.push(()=>box.checked=layers[k]);$('#layerList').append(l)
+  if(k==='cad'){box.id='cadLayer';box.disabled=!view.hasCAD}
 }
 function showLayers(on){$('#layerList').hidden=!on;$('#layers').setAttribute('aria-expanded',on)}
 $('#layers').onclick=()=>showLayers($('#layerList').hidden);
@@ -189,9 +194,8 @@ $('#reset').onclick=()=>{
   travel={x:0,y:0,a:0};phase=.16;selected=null;$('#speed').value='1';setGait(walking);run(true);setView('Orbit');tab('timeline');
   all('details').forEach(d=>d.open=false);$('aside').scrollTop=0
 };
-function metrics(f){
-  const clear=Math.min(...f.legs.map(l=>l.hip[2]-21*l.up[2]));
-  return [['Commanded speed',f.speed.toFixed(1)+' mm/s'],['Feet in stance',f.count+' / 6'],['Static margin',f.margin===null?'No polygon':f.margin.toFixed(1)+' mm'],['Reach reserve',f.slack.toFixed(1)+' mm'],['Est. bracket clearance',clear.toFixed(1)+' mm']];
+function metrics(f,clear,original){
+  return [['Commanded speed',f.speed.toFixed(1)+' mm/s'],['Feet in stance',f.count+' / 6'],['Static margin',f.margin===null?'No polygon':f.margin.toFixed(1)+' mm'],['Reach reserve',f.slack.toFixed(1)+' mm'],[original?'CAD bracket clearance':'Est. bracket clearance',clear.toFixed(2)+' mm']];
 }
 let previousModel='';
 function analyze(){
@@ -220,10 +224,16 @@ function analyze(){
   $('#trace').innerHTML=svg;
 }
 function readout(f){
+  const original=HexCAD.available&&HexCAD.matches(s);
+  const clear=original?HexCAD.clearance(f):Math.min(...f.legs.map(l=>l.hip[2]-21*l.up[2]));
+  const mode=$('#displayMode');
+  $('#cadLayer').disabled=!original||!view.hasCAD;
+  mode.hidden=original&&layers.cad;
+  mode.textContent=!view.hasCAD?'Schematic · CAD unavailable':!original?'Schematic · edited geometry':'Schematic';
   const bad=f.legs.filter(l=>!l.ok);
-  let warning=bad.length?'Out of reach · '+bad.map(l=>names[l.i]).join(', '):f.margin===null||f.margin<0?'Center outside support area':f.legs.some(l=>l.hip[2]-21*l.up[2]<0)?'Estimated bracket below ground':'';
+  let warning=bad.length?'Out of reach · '+bad.map(l=>names[l.i]).join(', '):f.margin===null||f.margin<0?'Center outside support area':clear<0?'Bracket below ground':'';
   $('#warning').hidden=!warning;$('#warning').textContent=warning;
-  $('#metrics').innerHTML=metrics(f).map(([k,v])=>'<div class="metric"><span>'+k+'</span><b>'+v+'</b></div>').join('');
+  $('#metrics').innerHTML=metrics(f,clear,original).map(([k,v])=>'<div class="metric"><span>'+k+'</span><b>'+v+'</b></div>').join('');
   scrub.setAttribute('aria-valuenow',Math.round(phase*100));
   f.legs.forEach((l,i)=>{
     const j=jointRows[i];j.classList.toggle('selected',selected===i);j.classList.toggle('bad',!l.ok);
@@ -232,10 +242,11 @@ function readout(f){
   })
 }
 $('#save').onclick=()=>{
-  const lines=['gait,phase,time_s,leg,scheduled_contact,reachable,coxa_deg,femur_deg,knee_from_flat_deg,tip_x_mm,tip_y_mm,tip_z_mm,reach_reserve_mm,static_margin_mm,'+Object.keys(s).slice(1).join(',')];
+  const lines=['gait,phase,time_s,leg,scheduled_contact,reachable,coxa_deg,femur_deg,knee_from_flat_deg,tip_x_mm,tip_y_mm,tip_z_mm,reach_reserve_mm,static_margin_mm,cad_bracket_clearance_mm,'+Object.keys(s).slice(1).join(',')];
   for(let t=0;t<120;t++){
     const f=frame(s,t/120);
-    for(const l of f.legs)lines.push([s.gait,t/120,t/120/s.hz,names[l.i],l.stance,l.ok,...l.angles,...l.tip,l.slack,f.margin,...Object.values(s).slice(1)].map(x=>typeof x==='number'?+x.toFixed(5):x).join(','))
+    const clearance=HexCAD.available&&HexCAD.matches(s)?HexCAD.clearance(f):null;
+    for(const l of f.legs)lines.push([s.gait,t/120,t/120/s.hz,names[l.i],l.stance,l.ok,...l.angles,...l.tip,l.slack,f.margin,clearance,...Object.values(s).slice(1)].map(x=>typeof x==='number'?+x.toFixed(5):x).join(','))
   }
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.download='hexxer-'+s.gait.toLowerCase()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
