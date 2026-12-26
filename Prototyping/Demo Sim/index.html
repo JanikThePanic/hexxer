@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexxer • Gait simulator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="34" height="36" viewBox="0 0 36 38" fill="none" aria-hidden="true"><path d="M18 1 33.6 10v18L18 37 2.4 28V10Z" fill="#6954e8"/><path d="m9 11 4.7 2.7v4L18 20l4.3-2.3v-4L27 11v16l-4.7-2.7v-3.2L18 23.5l-4.3-2.4v3.2L9 27Z" fill="white"/><path d="m18 7 3 1.8v3.4l-3 1.7-3-1.7V8.8Z" fill="white"/></svg>Hexxer</div>
+  <span class="subtitle">Gait simulator</span>
+  <span id="running" class="status">Running</span>
+  <button id="reset" class="button" title="Reset the model, gait, layers and camera"><i data-i="reset"></i>Reset<span class="desktop"> all</span></button>
+  <button id="help" class="square" aria-label="Simulator guide" title="Simulator guide"><i data-i="help"></i></button>
+</header>
+<main>
+  <div id="work">
+    <section id="scene" aria-label="3D robot viewport">
+      <canvas id="ground"></canvas><canvas id="model"></canvas><canvas id="overlay" tabindex="0" aria-label="Drag to orbit. Scroll to zoom. Select a leg to inspect it."></canvas>
+      <div class="toolbar">
+        <div class="camera group">
+          <button data-view="Orbit" class="active"><i data-i="box"></i>Orbit</button><button data-view="Top">Top</button><button data-view="Front">Front</button><button data-view="Side">Side</button>
+        </div>
+        <div class="end">
+          <button class="button floating" id="layers" aria-expanded="false"><i data-i="layers"></i><span class="desktop">Layers</span><i data-i="down"></i></button>
+          <button class="square floating" id="expand" title="Expand view" aria-label="Expand view"><i data-i="expand"></i></button>
+        </div>
+        <div id="layerList" hidden></div>
+      </div>
+      <div id="warning" role="status" hidden></div>
+      <div id="zoom" class="group">
+        <button id="zoomIn" title="Zoom in" aria-label="Zoom in"><i data-i="plus"></i></button>
+        <button id="zoomOut" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button>
+        <button id="fit" title="Fit and recenter" aria-label="Fit and recenter"><i data-i="focus"></i></button>
+      </div>
+      <div id="transport">
+        <button id="stand" title="Toggle standing pose (S)" aria-label="Standing pose" aria-pressed="false"><i data-i="stand"></i></button>
+        <span></span>
+        <button id="back" title="Previous frame (left arrow)" aria-label="Previous frame"><i data-i="back"></i></button>
+        <button id="play" title="Pause (space)" aria-label="Pause"><i data-i="pause"></i></button>
+        <button id="next" title="Next frame (right arrow)" aria-label="Next frame"><i data-i="next"></i></button>
+        <span></span>
+        <label><select id="speed" aria-label="Playback speed" title="Playback speed"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select><i data-i="down"></i></label>
+      </div>
+    </section>
+    <section id="instruments">
+      <div class="tabs">
+        <button class="active" data-panel="timeline"><i data-i="timeline"></i>Gait cycle</button>
+        <button data-panel="joints"><i data-i="angles"></i>Joint angles</button>
+        <button data-panel="analysis"><i data-i="pulse"></i>Analysis</button>
+        <div class="legend"><span>Stance</span><span>Swing</span></div>
+        <span id="angleHint" hidden>Angles from CAD reference</span>
+      </div>
+      <div id="timeline">
+        <div id="ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+        <div id="rows"></div>
+        <div id="scrub" tabindex="0" role="slider" aria-label="Gait cycle position" aria-valuemin="0" aria-valuemax="100" title="Drag to inspect a gait phase"><div id="cursor"></div></div>
+      </div>
+      <div id="joints" hidden></div>
+      <div id="analysis" hidden>
+        <div class="results">
+          <button id="minMargin" title="Inspect the smallest static margin"></button>
+          <button id="minSlack" title="Inspect the smallest reach reserve"></button>
+        </div>
+        <div class="plot">
+          <svg id="trace" role="img" aria-label="Static margin and reach reserve through the cycle, in millimetres" preserveAspectRatio="none" viewBox="0 0 120 100"></svg>
+          <div id="marker"></div>
+          <span id="graphMax"></span><span id="graphMin"></span>
+        </div>
+        <div id="chartFooter"><span>0%</span><span>Gait cycle · 120 samples</span><span>100%</span></div>
+      </div>
+    </section>
+  </div>
+  <aside>
+    <section class="block">
+      <h2>Gait pattern</h2><div id="gaits"></div>
+    </section>
+    <section class="block" id="motion"><h2><i data-i="motion"></i>Movement</h2></section>
+    <section class="block" id="stance"><h2><i data-i="stance"></i>Body stance</h2></section>
+    <details class="block"><summary><i data-i="shape"></i>Geometry<i data-i="down"></i></summary>
+      <div id="geometry"></div><p>Link lengths run between joint axes. The effective tibia ends at the foot tip.</p>
+    </details>
+    <details class="block"><summary><i data-i="pulse"></i>Live diagnostics<i data-i="down"></i></summary>
+      <div id="metrics"></div><button class="button" id="save"><i data-i="download"></i>Export cycle CSV</button>
+    </details>
+  </aside>
+</main>
+<dialog id="guide">
+  <div><h2>Simulator guide</h2><button class="square" id="close" aria-label="Close guide"><i data-i="close"></i></button></div>
+  <h3>Explore the robot</h3>
+  <p>Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan. Choose a leg label or timeline row to inspect it. Click it again to clear. Layers shows foot paths, the contact polygon and the joint skeleton.</p>
+  <h3>Test a gait</h3>
+  <p>Space plays or pauses. Use ← and → to step through the cycle, or drag across the chart. S toggles the neutral standing pose. Playback speed changes viewing time only. The grid moves relative to the body.</p>
+  <p>Step length is translation during one stance. Direction is clockwise from forward. Turn is body yaw per stance, positive clockwise. Use zero step length to spin in place. Cycle rate is the frequency of a full leg cycle.</p>
+  <p>Tripod alternates groups of three. Wave lifts one foot at a time. Ripple staggers six lifts with two feet swinging, while tetrapod swings synchronized opposite pairs.</p>
+  <h3>Read the measurements</h3>
+  <p>L1 and R1 are front legs. X points right, Y forward and Z up. Hip height is measured at the center of the femur axis plane. Positive pitch raises the front and positive roll lowers the right side.</p>
+  <p>Coxa yaw is counterclockwise from radial. Femur pitch is positive up. Knee flexion is positive down from the flat CAD pose, accounting for the foot offset. The estimated bracket clearance uses a 21 mm drop below the hip plane. The static margin assumes a centered mass projected onto level ground.</p>
+  <p>Analysis samples one cycle. Select a minimum to pause there. Reach reserve measures distance to the nearer limit of the femur and tibia workspace. Negative values mean an unreachable target or a center outside the support polygon. Gaps in the margin trace indicate fewer than three supporting contacts.</p>
+  <p>This is a kinematic model with schematic housings and tip contact. Unreachable targets turn red and the leg stops at its reach limit. Actual stops, servo zeros, torque, collisions, friction and stability in motion need separate checks. These angles are not calibrated motor commands.</p>
+</dialog>
+<script src="kinematics.js"></script><script src="renderer.js"></script><script src="app.js"></script>
+</body></html>
