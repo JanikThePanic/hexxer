@@ -2,6 +2,8 @@
 
 Open **index.html** directly in a recent Edge, Chrome or Firefox browser. Keep the CSS and JavaScript files alongside it. The demo runs offline with no build or server.
 
+See [the joint angle reference](JOINT_LIMITS.md) for standing angles, first collision estimates, gait travel and the assembly and firmware calibration checklist.
+
 ## Try these experiments
 
 1. Press **S** to stand. Switch to **Side**, open **Layers** and turn on the joint skeleton. At 110 mm hip height and 227.3 mm foot radius, femur pitch should be about −1.1° and knee flexion 85.7°.
